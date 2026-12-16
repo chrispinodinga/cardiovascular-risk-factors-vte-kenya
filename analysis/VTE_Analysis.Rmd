@@ -1,0 +1,899 @@
+---
+title: "Cardiovascular risk factors and venous thromboembolism"
+author: "Dr. Salma A. Elmi | Chrispin O. Oyieng"
+output: html_document
+---
+
+## Matched case-control study | Kenyatta National Hospital
+
+This analysis compares cases of venous thromboembolism (VTE) with matched controls. Only aggregate model estimates are displayed. See the repository for the full analysis code.
+
+```{r setup, include=FALSE}
+knitr::opts_chunk$set(include = FALSE, error = FALSE, cache = FALSE)
+library(dplyr)
+library(stringr)
+library(survival)
+library(haven)
+library(tidyr)
+library(purrr)
+library(forcats)
+input <- Sys.getenv("VTE_SAV")
+if (!file.exists(input)) stop("Set VTE_SAV to an authorized private SPSS file outside this repository.")
+data_raw_all <- haven::read_sav(input)
+```
+
+```{r Completeness_checks}
+data_completeness_source <- data_raw_all %>%
+  mutate(
+    match_id_clean = trimws(match_id),
+    study_group_num = as.numeric(study_group),
+    sex_num = as.numeric(sex),
+    age_years_whole = floor(as.numeric(age_years))
+  )
+
+data_enrollment_pool <- data_completeness_source %>%
+  filter(
+    elig_decision == 1,
+    consent_obtained == 1,
+    proforma_complete == 2,
+    !is.na(match_id_clean),
+    match_id_clean != ""
+  )
+
+matched_pair_check <- data_enrollment_pool %>%
+  group_by(match_id_clean) %>%
+  summarise(
+    records_in_pair = n(),
+    cases = sum(study_group_num == 1, na.rm = TRUE),
+    controls = sum(study_group_num == 2, na.rm = TRUE),
+    .groups = "drop"
+  ) %>%
+  mutate(
+    matched_pair_status = case_when(
+      records_in_pair == 2 & cases == 1 & controls == 1 ~ "Valid matched pair",
+      records_in_pair == 1 & cases == 1 & controls == 0 ~ "Case without matched control",
+      records_in_pair == 1 & cases == 0 & controls == 1 ~ "Control without matched case",
+      records_in_pair > 2 ~ "Duplicate or overmatched pair",
+      TRUE ~ "Review required"
+    )
+  )
+
+valid_match_ids <- matched_pair_check %>%
+  filter(matched_pair_status == "Valid matched pair") %>%
+  pull(match_id_clean)
+
+data_raw_enrolled <- data_enrollment_pool %>%
+  filter(match_id_clean %in% valid_match_ids) %>%
+  select(-study_group_num, -sex_num, -age_years_whole) %>%
+  rename(match_id_original = match_id) %>%
+  rename(match_id = match_id_clean)
+
+```
+
+```{r Variable_by_variable_cleaning}
+data_clean_enrolled <- data_raw_enrolled %>%
+  mutate(
+    age_years_2 = floor(as.numeric(age_years))
+  )
+
+data_clean_enrolled <- data_clean_enrolled %>%
+  mutate(
+    age_group = case_when(
+      age_years_2 >= 18 & age_years_2 <= 19 ~ "≤19 years",
+      age_years_2 >= 20 & age_years_2 <= 24 ~ "20-24 years",
+      age_years_2 >= 25 & age_years_2 <= 34 ~ "25-34 years",
+      age_years_2 >= 35 & age_years_2 <= 49 ~ "35-49 years",
+      age_years_2 >= 50 & age_years_2 <= 64 ~ "50-64 years",
+      age_years_2 >= 65 ~ "≥65 years",
+      TRUE ~ NA_character_
+    ),
+    age_group = factor(
+      age_group,
+      levels = c(
+        "≤19 years",
+        "20-24 years",
+        "25-34 years",
+        "35-49 years",
+        "50-64 years",
+        "≥65 years"
+      )
+    )
+  )
+
+data_clean_enrolled <- data_clean_enrolled %>%
+  mutate(
+    sex_2 = haven::as_factor(sex, levels = "labels")
+  )
+
+data_clean_enrolled <- data_clean_enrolled %>%
+  mutate(
+    clinic_n_selected =
+      as.numeric(clinic_attend___1 == 1) +
+      as.numeric(clinic_attend___2 == 1) +
+      as.numeric(clinic_attend___3 == 1) +
+      as.numeric(clinic_attend___4 == 1) +
+      as.numeric(clinic_attend___5 == 1),
+
+    clinic_2 = case_when(
+      clinic_attend___1 == 1 ~ "Hematology Clinic",
+      clinic_attend___2 == 1 ~ "Pulmonology Clinic",
+      clinic_attend___3 == 1 ~ "Cardiology Clinic",
+      clinic_attend___4 == 1 ~ "ENT Clinic",
+      clinic_attend___5 == 1 ~ "Ophthalmology Clinic",
+      TRUE ~ NA_character_
+    ),
+
+    clinic_2 = factor(
+      clinic_2,
+      levels = c(
+        "Hematology Clinic",
+        "Pulmonology Clinic",
+        "Cardiology Clinic",
+        "ENT Clinic",
+        "Ophthalmology Clinic"
+      )
+    )
+  )
+
+data_clean_enrolled <- data_clean_enrolled %>%
+  mutate(
+    htn_dx_2 = haven::as_factor(htn_dx, levels = "labels"),
+    dm_dx_2 = haven::as_factor(dm_dx, levels = "labels"),
+    dm_type_2 = haven::as_factor(dm_type, levels = "labels"),
+    dyslip_dx_2 = haven::as_factor(dyslip_dx, levels = "labels"),
+    smoke_hist_2 = haven::as_factor(smoke_hist, levels = "labels"),
+    surg_hist_2 = haven::as_factor(surg_hist, levels = "labels"),
+    ocp_current_2 = haven::as_factor(ocp_current, levels = "labels"),
+    fh_vte_2 = haven::as_factor(fh_vte, levels = "labels"),
+    fh_ascvd_2 = haven::as_factor(fh_ascvd, levels = "labels"),
+    vte_diag_prior_2 = haven::as_factor(vte_diag_prior, levels = "labels"),
+    htn_on_meds_2 = haven::as_factor(htn_on_meds, levels = "labels"),
+    dm_on_meds_2 = haven::as_factor(dm_on_meds, levels = "labels"),
+    dyslip_on_tx_2 = haven::as_factor(dyslip_on_tx, levels = "labels")
+  )
+
+data_clean_enrolled <- data_clean_enrolled %>%
+  mutate(
+    dur_htn_reported_2 = suppressWarnings(as.numeric(trimws(dur_htn))),
+    dur_diabetes_reported_2 = suppressWarnings(as.numeric(trimws(dur_diabetes))),
+    dur_dyslipidemia_reported_2 = suppressWarnings(as.numeric(trimws(dur_dyslipidemia))),
+
+    dur_htn_calculated_2_raw = case_when(
+      !is.na(htn_dx_date) & !is.na(date_interview) & date_interview >= htn_dx_date ~
+        (
+          12 * (as.integer(format(date_interview, "%Y")) - as.integer(format(htn_dx_date, "%Y"))) +
+          (as.integer(format(date_interview, "%m")) - as.integer(format(htn_dx_date, "%m"))) -
+          ifelse(as.integer(format(date_interview, "%d")) < as.integer(format(htn_dx_date, "%d")), 1, 0)
+        ),
+      TRUE ~ NA_real_
+    ),
+
+    dur_diabetes_calculated_2_raw = case_when(
+      !is.na(dm_dx_date) & !is.na(date_interview) & date_interview >= dm_dx_date ~
+        (
+          12 * (as.integer(format(date_interview, "%Y")) - as.integer(format(dm_dx_date, "%Y"))) +
+          (as.integer(format(date_interview, "%m")) - as.integer(format(dm_dx_date, "%m"))) -
+          ifelse(as.integer(format(date_interview, "%d")) < as.integer(format(dm_dx_date, "%d")), 1, 0)
+        ),
+      TRUE ~ NA_real_
+    ),
+
+    dur_dyslipidemia_calculated_2_raw = case_when(
+      !is.na(dyslip_dx_date) & !is.na(date_interview) & date_interview >= dyslip_dx_date ~
+        (
+          12 * (as.integer(format(date_interview, "%Y")) - as.integer(format(dyslip_dx_date, "%Y"))) +
+          (as.integer(format(date_interview, "%m")) - as.integer(format(dyslip_dx_date, "%m"))) -
+          ifelse(as.integer(format(date_interview, "%d")) < as.integer(format(dyslip_dx_date, "%d")), 1, 0)
+        ),
+      TRUE ~ NA_real_
+    ),
+
+    dur_htn_calculated_2 = case_when(
+      !is.na(dur_htn_calculated_2_raw) &
+        as.integer(format(date_interview, "%d")) != as.integer(format(htn_dx_date, "%d")) ~
+          dur_htn_calculated_2_raw + 1,
+      !is.na(dur_htn_calculated_2_raw) ~ dur_htn_calculated_2_raw,
+      TRUE ~ NA_real_
+    ),
+
+    dur_diabetes_calculated_2 = case_when(
+      !is.na(dur_diabetes_calculated_2_raw) &
+        as.integer(format(date_interview, "%d")) != as.integer(format(dm_dx_date, "%d")) ~
+          dur_diabetes_calculated_2_raw + 1,
+      !is.na(dur_diabetes_calculated_2_raw) ~ dur_diabetes_calculated_2_raw,
+      TRUE ~ NA_real_
+    ),
+
+    dur_dyslipidemia_calculated_2 = case_when(
+      !is.na(dur_dyslipidemia_calculated_2_raw) &
+        as.integer(format(date_interview, "%d")) != as.integer(format(dyslip_dx_date, "%d")) ~
+          dur_dyslipidemia_calculated_2_raw + 1,
+      !is.na(dur_dyslipidemia_calculated_2_raw) ~ dur_dyslipidemia_calculated_2_raw,
+      TRUE ~ NA_real_
+    ),
+
+    dur_htn_2 = case_when(
+      !is.na(dur_htn_reported_2) ~ dur_htn_reported_2,
+      is.na(dur_htn_reported_2) & !is.na(dur_htn_calculated_2) ~ dur_htn_calculated_2,
+      TRUE ~ NA_real_
+    ),
+
+    dur_diabetes_2 = case_when(
+      !is.na(dur_diabetes_reported_2) ~ dur_diabetes_reported_2,
+      is.na(dur_diabetes_reported_2) & !is.na(dur_diabetes_calculated_2) ~ dur_diabetes_calculated_2,
+      TRUE ~ NA_real_
+    ),
+
+    dur_dyslipidemia_2 = case_when(
+      !is.na(dur_dyslipidemia_reported_2) ~ dur_dyslipidemia_reported_2,
+      is.na(dur_dyslipidemia_reported_2) & !is.na(dur_dyslipidemia_calculated_2) ~ dur_dyslipidemia_calculated_2,
+      TRUE ~ NA_real_
+    ),
+
+    dur_htn_source_2 = case_when(
+      !is.na(dur_htn_reported_2) ~ "Reported",
+      is.na(dur_htn_reported_2) & !is.na(dur_htn_calculated_2) ~ "Calculated from dates",
+      TRUE ~ NA_character_
+    ),
+
+    dur_diabetes_source_2 = case_when(
+      !is.na(dur_diabetes_reported_2) ~ "Reported",
+      is.na(dur_diabetes_reported_2) & !is.na(dur_diabetes_calculated_2) ~ "Calculated from dates",
+      TRUE ~ NA_character_
+    ),
+
+    dur_dyslipidemia_source_2 = case_when(
+      !is.na(dur_dyslipidemia_reported_2) ~ "Reported",
+      is.na(dur_dyslipidemia_reported_2) & !is.na(dur_dyslipidemia_calculated_2) ~ "Calculated from dates",
+      TRUE ~ NA_character_
+    )
+  )
+
+data_clean_enrolled <- data_clean_enrolled %>%
+  mutate(
+    lpa_nmolsl_2 = suppressWarnings(as.numeric(trimws(lpa_nmolsl))),
+
+    lpa_mgdl_2 = as.numeric(lpa_mgdl),
+
+    lpa_shifted_from_mgdl_2 = case_when(
+      !is.na(lpa_mgdl_2) & is.na(lpa_nmolsl_2) ~ 1,
+      TRUE ~ 0
+    ),
+
+    lpa_nmolsl_2 = case_when(
+      !is.na(lpa_nmolsl_2) ~ lpa_nmolsl_2,
+      is.na(lpa_nmolsl_2) & !is.na(lpa_mgdl_2) ~ lpa_mgdl_2,
+      TRUE ~ NA_real_
+    ),
+
+    lpa_source_2 = case_when(
+      !is.na(suppressWarnings(as.numeric(trimws(lpa_nmolsl)))) ~ "Recorded under nmol/L",
+      is.na(suppressWarnings(as.numeric(trimws(lpa_nmolsl)))) & !is.na(lpa_mgdl_2) ~
+        "Shifted from mg/dL field",
+      TRUE ~ NA_character_
+    )
+  )
+
+data_clean_enrolled <- data_clean_enrolled %>%
+  group_by(match_id) %>%
+  mutate(
+    pair_index_date_2 = dplyr::first(vte_dx_date[as.numeric(study_group) == 1])
+  ) %>%
+  ungroup() %>%
+  mutate(
+
+    htn_to_index_months_2 = case_when(
+      htn_dx == 1 &
+        !is.na(htn_dx_date) &
+        !is.na(pair_index_date_2) &
+        pair_index_date_2 >= htn_dx_date ~
+          (
+            12 * (as.integer(format(pair_index_date_2, "%Y")) - as.integer(format(htn_dx_date, "%Y"))) +
+            (as.integer(format(pair_index_date_2, "%m")) - as.integer(format(htn_dx_date, "%m"))) -
+            ifelse(as.integer(format(pair_index_date_2, "%d")) < as.integer(format(htn_dx_date, "%d")), 1, 0)
+          ),
+      TRUE ~ NA_real_
+    ),
+
+    dm_to_index_months_2 = case_when(
+      dm_dx == 1 &
+        !is.na(dm_dx_date) &
+        !is.na(pair_index_date_2) &
+        pair_index_date_2 >= dm_dx_date ~
+          (
+            12 * (as.integer(format(pair_index_date_2, "%Y")) - as.integer(format(dm_dx_date, "%Y"))) +
+            (as.integer(format(pair_index_date_2, "%m")) - as.integer(format(dm_dx_date, "%m"))) -
+            ifelse(as.integer(format(pair_index_date_2, "%d")) < as.integer(format(dm_dx_date, "%d")), 1, 0)
+          ),
+      TRUE ~ NA_real_
+    ),
+
+    dyslip_to_index_months_2 = case_when(
+      dyslip_dx == 1 &
+        !is.na(dyslip_dx_date) &
+        !is.na(pair_index_date_2) &
+        pair_index_date_2 >= dyslip_dx_date ~
+          (
+            12 * (as.integer(format(pair_index_date_2, "%Y")) - as.integer(format(dyslip_dx_date, "%Y"))) +
+            (as.integer(format(pair_index_date_2, "%m")) - as.integer(format(dyslip_dx_date, "%m"))) -
+            ifelse(as.integer(format(pair_index_date_2, "%d")) < as.integer(format(dyslip_dx_date, "%d")), 1, 0)
+          ),
+      TRUE ~ NA_real_
+    ),
+
+    htn_6m_before_index_2 = factor(
+      case_when(
+        htn_dx == 0 ~ "No",
+        htn_dx == 1 & !is.na(htn_to_index_months_2) & htn_to_index_months_2 >= 6 ~ "Yes",
+        htn_dx == 1 & !is.na(htn_to_index_months_2) & htn_to_index_months_2 < 6 ~ "No",
+        TRUE ~ NA_character_
+      ),
+      levels = c("No", "Yes")
+    ),
+
+    dm_6m_before_index_2 = factor(
+      case_when(
+        dm_dx == 0 ~ "No",
+        dm_dx == 1 & !is.na(dm_to_index_months_2) & dm_to_index_months_2 >= 6 ~ "Yes",
+        dm_dx == 1 & !is.na(dm_to_index_months_2) & dm_to_index_months_2 < 6 ~ "No",
+        TRUE ~ NA_character_
+      ),
+      levels = c("No", "Yes")
+    ),
+
+    dyslip_6m_before_index_2 = factor(
+      case_when(
+        dyslip_dx == 0 ~ "No",
+        dyslip_dx == 1 & !is.na(dyslip_to_index_months_2) & dyslip_to_index_months_2 >= 6 ~ "Yes",
+        dyslip_dx == 1 & !is.na(dyslip_to_index_months_2) & dyslip_to_index_months_2 < 6 ~ "No",
+        TRUE ~ NA_character_
+      ),
+      levels = c("No", "Yes")
+    )
+  )
+
+```
+
+```{r Clean_Lpa_conversion_and_categories}
+data_clean_enrolled <- data_clean_enrolled %>%
+  mutate(
+    lpa_mgdl_from_nmol_2 = lpa_nmolsl_2 / 2.5,
+
+    lpa_binary_30mg_2 = factor(
+      case_when(
+        is.na(lpa_mgdl_from_nmol_2) ~ NA_character_,
+        lpa_mgdl_from_nmol_2 <= 30 ~ "Normal",
+        lpa_mgdl_from_nmol_2 > 30 ~ "Elevated",
+        TRUE ~ NA_character_
+      ),
+      levels = c("Normal", "Elevated")
+    )
+  )
+
+```
+
+```{r Create_surgery_duration_to_index}
+data_clean_enrolled <- data_clean_enrolled %>%
+  mutate(
+    surg_months_to_index_2 = case_when(
+      surg_hist == 1 &
+        !is.na(surg_date) &
+        !is.na(pair_index_date_2) &
+        pair_index_date_2 >= surg_date ~
+          (
+            12 * (as.integer(format(pair_index_date_2, "%Y")) - as.integer(format(surg_date, "%Y"))) +
+            (as.integer(format(pair_index_date_2, "%m")) - as.integer(format(surg_date, "%m"))) -
+            ifelse(as.integer(format(pair_index_date_2, "%d")) < as.integer(format(surg_date, "%d")), 1, 0)
+          ),
+      TRUE ~ NA_real_
+    ),
+
+    surg_months_to_index_2 = case_when(
+      !is.na(surg_months_to_index_2) &
+        as.integer(format(pair_index_date_2, "%d")) != as.integer(format(surg_date, "%d")) ~
+          surg_months_to_index_2 + 1,
+      TRUE ~ surg_months_to_index_2
+    )
+  )
+
+```
+
+```{r Clean_smoking_and_ocp_duration_display}
+data_clean_enrolled <- data_clean_enrolled %>%
+  mutate(
+    smoke_years_2 = suppressWarnings(as.numeric(smoke_years)),
+    smoke_years_display_2 = ifelse(smoke_hist == 1, smoke_years_2, NA_real_),
+
+    ocp_months_2 = suppressWarnings(as.numeric(ocp_months)),
+    ocp_months_display_2 = ifelse(
+      sex == 2 & ocp_current == 1,
+      ocp_months_2,
+      NA_real_
+    )
+  )
+
+```
+
+
+```{r Create_recent_surgery_and_ocp_within_6m_vars}
+data_clean_enrolled <- data_clean_enrolled %>%
+  mutate(
+    recent_surgery_3m_2 = factor(
+      case_when(
+        surg_hist == 1 &
+          !is.na(surg_months_to_index_2) &
+          surg_months_to_index_2 <= 3 ~ "Yes",
+        surg_hist == 1 &
+          !is.na(surg_months_to_index_2) &
+          surg_months_to_index_2 > 3 ~ "No",
+        surg_hist == 0 ~ "No",
+        TRUE ~ NA_character_
+      ),
+      levels = c("No", "Yes")
+    ),
+
+    ocp_within_6m_index_2 = factor(
+      case_when(
+        as.numeric(sex) == 2 &
+          ocp_current == 1 &
+          !is.na(ocp_months_2) &
+          ocp_months_2 <= 6 ~ "Yes",
+        as.numeric(sex) == 2 &
+          ocp_current == 1 &
+          !is.na(ocp_months_2) &
+          ocp_months_2 > 6 ~ "No",
+        as.numeric(sex) == 2 &
+          ocp_current == 0 ~ "No",
+        TRUE ~ NA_character_
+      ),
+      levels = c("No", "Yes")
+    )
+  )
+
+```
+
+```{r Create_lpa_cutoff_at_40mg}
+data_clean_enrolled <- data_clean_enrolled %>%
+  mutate(
+    lpa_binary_40mg_2 = factor(
+      case_when(
+        is.na(lpa_mgdl_from_nmol_2) ~ NA_character_,
+        lpa_mgdl_from_nmol_2 <= 40 ~ "Normal",
+        lpa_mgdl_from_nmol_2 > 40 ~ "Elevated",
+        TRUE ~ NA_character_
+      ),
+      levels = c("Normal", "Elevated")
+    )
+  )
+
+```
+
+```{r Objective_1_HTN_and_VTE_matched_regression}
+data_model_htn <- data_clean_enrolled %>%
+  mutate(
+    case_status_2 = case_when(
+      as.numeric(study_group) == 1 ~ 1,
+      as.numeric(study_group) == 2 ~ 0,
+      TRUE ~ NA_real_
+    ),
+    htn_exp_2 = factor(htn_6m_before_index_2, levels = c("No", "Yes")),
+    smoke_exp_2 = factor(smoke_hist_2, levels = c("No", "Yes")),
+    surg_recent_exp_2 = factor(recent_surgery_3m_2, levels = c("No", "Yes")),
+    ocp_6m_model_2 = factor(
+      case_when(
+        as.numeric(sex) == 1 ~ "No",
+        as.numeric(sex) == 2 & ocp_within_6m_index_2 == "Yes" ~ "Yes",
+        as.numeric(sex) == 2 & ocp_within_6m_index_2 == "No" ~ "No",
+        TRUE ~ NA_character_
+      ),
+      levels = c("No", "Yes")
+    ),
+    prior_vte_exp_2 = factor(vte_diag_prior_2, levels = c("No", "Yes")),
+    dm_exp_2 = factor(dm_6m_before_index_2, levels = c("No", "Yes")),
+    lpa_exp_2 = factor(lpa_binary_30mg_2, levels = c("Normal", "Elevated")),
+    fh_vte_exp_2 = factor(fh_vte_2, levels = c("No", "Yes")),
+    fh_ascvd_exp_2 = factor(fh_ascvd_2, levels = c("No", "Yes"))
+  ) %>%
+  select(
+    match_id,
+    case_status_2,
+    htn_exp_2,
+    smoke_exp_2,
+    surg_recent_exp_2,
+    ocp_6m_model_2,
+    prior_vte_exp_2,
+    dm_exp_2,
+    lpa_exp_2,
+    fh_vte_exp_2,
+    fh_ascvd_exp_2
+  )
+
+apr_vars_htn <- c(
+  "smoke_exp_2",
+  "surg_recent_exp_2",
+  "ocp_6m_model_2",
+  "prior_vte_exp_2"
+)
+
+screen_vars_htn <- c(
+  "dm_exp_2",
+  "lpa_exp_2",
+  "fh_vte_exp_2",
+  "fh_ascvd_exp_2"
+)
+
+```
+
+```{r Objective_1_HTN_and_VTE_matched_regression_regardless_timing}
+htn_alltime_source_var <- dplyr::case_when(
+  "htn_file_2" %in% names(data_clean_enrolled) ~ "htn_file_2",
+  "htn_dx_2" %in% names(data_clean_enrolled) ~ "htn_dx_2",
+  "htn_dx" %in% names(data_clean_enrolled) ~ "htn_dx",
+  TRUE ~ NA_character_
+)
+
+htn_alltime_source_vec <- data_clean_enrolled[[htn_alltime_source_var]]
+
+data_model_htn_regardless_timing <- data_clean_enrolled %>%
+  mutate(
+    case_status_2 = case_when(
+      as.numeric(study_group) == 1 ~ 1,
+      as.numeric(study_group) == 2 ~ 0,
+      TRUE ~ NA_real_
+    ),
+    htn_exp_2 = case_when(
+      htn_alltime_source_var %in% c("htn_file_2", "htn_dx_2") ~ as.character(htn_alltime_source_vec),
+      htn_alltime_source_var == "htn_dx" & as.numeric(htn_alltime_source_vec) == 1 ~ "Yes",
+      htn_alltime_source_var == "htn_dx" & as.numeric(htn_alltime_source_vec) == 0 ~ "No",
+      TRUE ~ NA_character_
+    ),
+    htn_exp_2 = factor(htn_exp_2, levels = c("No", "Yes")),
+    smoke_exp_2 = factor(smoke_hist_2, levels = c("No", "Yes")),
+    surg_recent_exp_2 = factor(recent_surgery_3m_2, levels = c("No", "Yes")),
+    ocp_6m_model_2 = factor(
+      case_when(
+        as.numeric(sex) == 1 ~ "No",
+        as.numeric(sex) == 2 & ocp_within_6m_index_2 == "Yes" ~ "Yes",
+        as.numeric(sex) == 2 & ocp_within_6m_index_2 == "No" ~ "No",
+        TRUE ~ NA_character_
+      ),
+      levels = c("No", "Yes")
+    ),
+    prior_vte_exp_2 = factor(vte_diag_prior_2, levels = c("No", "Yes")),
+    dm_exp_2 = factor(dm_6m_before_index_2, levels = c("No", "Yes")),
+    lpa_exp_2 = factor(lpa_binary_30mg_2, levels = c("Normal", "Elevated")),
+    fh_vte_exp_2 = factor(fh_vte_2, levels = c("No", "Yes")),
+    fh_ascvd_exp_2 = factor(fh_ascvd_2, levels = c("No", "Yes"))
+  ) %>%
+  select(
+    match_id,
+    case_status_2,
+    htn_exp_2,
+    smoke_exp_2,
+    surg_recent_exp_2,
+    ocp_6m_model_2,
+    prior_vte_exp_2,
+    dm_exp_2,
+    lpa_exp_2,
+    fh_vte_exp_2,
+    fh_ascvd_exp_2
+  )
+
+apr_vars_htn_regardless_timing <- c(
+  "smoke_exp_2",
+  "surg_recent_exp_2",
+  "ocp_6m_model_2",
+  "prior_vte_exp_2"
+)
+
+screen_vars_htn_regardless_timing <- c(
+  "dm_exp_2",
+  "lpa_exp_2",
+  "fh_vte_exp_2",
+  "fh_ascvd_exp_2"
+)
+
+```
+
+```{r Objective_2_DM_and_VTE_matched_regression}
+data_model_dm <- data_clean_enrolled %>%
+  mutate(
+    case_status_2 = case_when(
+      as.numeric(study_group) == 1 ~ 1,
+      as.numeric(study_group) == 2 ~ 0,
+      TRUE ~ NA_real_
+    ),
+    dm_exp_2 = factor(dm_6m_before_index_2, levels = c("No", "Yes")),
+    smoke_exp_2 = factor(smoke_hist_2, levels = c("No", "Yes")),
+    surg_recent_exp_2 = factor(recent_surgery_3m_2, levels = c("No", "Yes")),
+    ocp_6m_model_2 = factor(
+      case_when(
+        as.numeric(sex) == 1 ~ "No",
+        as.numeric(sex) == 2 & ocp_within_6m_index_2 == "Yes" ~ "Yes",
+        as.numeric(sex) == 2 & ocp_within_6m_index_2 == "No" ~ "No",
+        TRUE ~ NA_character_
+      ),
+      levels = c("No", "Yes")
+    ),
+    prior_vte_exp_2 = factor(vte_diag_prior_2, levels = c("No", "Yes")),
+    htn_exp_2 = factor(htn_6m_before_index_2, levels = c("No", "Yes")),
+    lpa_exp_2 = factor(lpa_binary_30mg_2, levels = c("Normal", "Elevated")),
+    fh_vte_exp_2 = factor(fh_vte_2, levels = c("No", "Yes")),
+    fh_ascvd_exp_2 = factor(fh_ascvd_2, levels = c("No", "Yes"))
+  ) %>%
+  select(
+    match_id,
+    case_status_2,
+    dm_exp_2,
+    smoke_exp_2,
+    surg_recent_exp_2,
+    ocp_6m_model_2,
+    prior_vte_exp_2,
+    htn_exp_2,
+    lpa_exp_2,
+    fh_vte_exp_2,
+    fh_ascvd_exp_2
+  )
+
+apr_vars_dm <- c(
+  "smoke_exp_2",
+  "surg_recent_exp_2",
+  "ocp_6m_model_2",
+  "prior_vte_exp_2"
+)
+
+screen_vars_dm <- c(
+  "htn_exp_2",
+  "lpa_exp_2",
+  "fh_vte_exp_2",
+  "fh_ascvd_exp_2"
+)
+
+```
+
+```{r Objective_2_DM_and_VTE_matched_regression_regardless_timing}
+dm_alltime_source_var <- dplyr::case_when(
+  "dm_file_2" %in% names(data_clean_enrolled) ~ "dm_file_2",
+  "dm_dx_2" %in% names(data_clean_enrolled) ~ "dm_dx_2",
+  "dm_dx" %in% names(data_clean_enrolled) ~ "dm_dx",
+  TRUE ~ NA_character_
+)
+
+dm_alltime_source_vec <- data_clean_enrolled[[dm_alltime_source_var]]
+
+data_model_dm_regardless_timing <- data_clean_enrolled %>%
+  mutate(
+    case_status_2 = case_when(
+      as.numeric(study_group) == 1 ~ 1,
+      as.numeric(study_group) == 2 ~ 0,
+      TRUE ~ NA_real_
+    ),
+    dm_exp_2 = case_when(
+      dm_alltime_source_var %in% c("dm_file_2", "dm_dx_2") ~ as.character(dm_alltime_source_vec),
+      dm_alltime_source_var == "dm_dx" & as.numeric(dm_alltime_source_vec) == 1 ~ "Yes",
+      dm_alltime_source_var == "dm_dx" & as.numeric(dm_alltime_source_vec) == 0 ~ "No",
+      TRUE ~ NA_character_
+    ),
+    dm_exp_2 = factor(dm_exp_2, levels = c("No", "Yes")),
+    smoke_exp_2 = factor(smoke_hist_2, levels = c("No", "Yes")),
+    surg_recent_exp_2 = factor(recent_surgery_3m_2, levels = c("No", "Yes")),
+    ocp_6m_model_2 = factor(
+      case_when(
+        as.numeric(sex) == 1 ~ "No",
+        as.numeric(sex) == 2 & ocp_within_6m_index_2 == "Yes" ~ "Yes",
+        as.numeric(sex) == 2 & ocp_within_6m_index_2 == "No" ~ "No",
+        TRUE ~ NA_character_
+      ),
+      levels = c("No", "Yes")
+    ),
+    prior_vte_exp_2 = factor(vte_diag_prior_2, levels = c("No", "Yes")),
+    htn_exp_2 = factor(htn_6m_before_index_2, levels = c("No", "Yes")),
+    lpa_exp_2 = factor(lpa_binary_30mg_2, levels = c("Normal", "Elevated")),
+    fh_vte_exp_2 = factor(fh_vte_2, levels = c("No", "Yes")),
+    fh_ascvd_exp_2 = factor(fh_ascvd_2, levels = c("No", "Yes"))
+  ) %>%
+  select(
+    match_id,
+    case_status_2,
+    dm_exp_2,
+    smoke_exp_2,
+    surg_recent_exp_2,
+    ocp_6m_model_2,
+    prior_vte_exp_2,
+    htn_exp_2,
+    lpa_exp_2,
+    fh_vte_exp_2,
+    fh_ascvd_exp_2
+  )
+
+apr_vars_dm_regardless_timing <- c(
+  "smoke_exp_2",
+  "surg_recent_exp_2",
+  "ocp_6m_model_2",
+  "prior_vte_exp_2"
+)
+
+screen_vars_dm_regardless_timing <- c(
+  "htn_exp_2",
+  "lpa_exp_2",
+  "fh_vte_exp_2",
+  "fh_ascvd_exp_2"
+)
+
+```
+
+```{r Objective_3_Lpa_and_VTE_matched_regression}
+data_model_lpa <- data_clean_enrolled %>%
+  mutate(
+    case_status_2 = case_when(
+      as.numeric(study_group) == 1 ~ 1,
+      as.numeric(study_group) == 2 ~ 0,
+      TRUE ~ NA_real_
+    ),
+    lpa_exp_2 = factor(lpa_binary_30mg_2, levels = c("Normal", "Elevated")),
+    smoke_exp_2 = factor(smoke_hist_2, levels = c("No", "Yes")),
+    surg_recent_exp_2 = factor(recent_surgery_3m_2, levels = c("No", "Yes")),
+    ocp_6m_model_2 = factor(
+      case_when(
+        as.numeric(sex) == 1 ~ "No",
+        as.numeric(sex) == 2 & ocp_within_6m_index_2 == "Yes" ~ "Yes",
+        as.numeric(sex) == 2 & ocp_within_6m_index_2 == "No" ~ "No",
+        TRUE ~ NA_character_
+      ),
+      levels = c("No", "Yes")
+    ),
+    prior_vte_exp_2 = factor(vte_diag_prior_2, levels = c("No", "Yes")),
+    htn_exp_2 = factor(htn_6m_before_index_2, levels = c("No", "Yes")),
+    dm_exp_2 = factor(dm_6m_before_index_2, levels = c("No", "Yes")),
+    fh_vte_exp_2 = factor(fh_vte_2, levels = c("No", "Yes")),
+    fh_ascvd_exp_2 = factor(fh_ascvd_2, levels = c("No", "Yes"))
+  ) %>%
+  select(
+    match_id,
+    case_status_2,
+    lpa_exp_2,
+    smoke_exp_2,
+    surg_recent_exp_2,
+    ocp_6m_model_2,
+    prior_vte_exp_2,
+    htn_exp_2,
+    dm_exp_2,
+    fh_vte_exp_2,
+    fh_ascvd_exp_2
+  )
+
+apr_vars_lpa <- c(
+  "smoke_exp_2",
+  "surg_recent_exp_2",
+  "ocp_6m_model_2",
+  "prior_vte_exp_2"
+)
+
+screen_vars_lpa <- c(
+  "htn_exp_2",
+  "dm_exp_2",
+  "fh_vte_exp_2",
+  "fh_ascvd_exp_2"
+)
+
+```
+
+```{r Objective_3_Lpa_and_VTE_matched_regression_40mg_cutoff}
+data_model_lpa_40mg <- data_clean_enrolled %>%
+  mutate(
+    case_status_2 = case_when(
+      as.numeric(study_group) == 1 ~ 1,
+      as.numeric(study_group) == 2 ~ 0,
+      TRUE ~ NA_real_
+    ),
+    lpa_exp_2 = factor(lpa_binary_40mg_2, levels = c("Normal", "Elevated")),
+    smoke_exp_2 = factor(smoke_hist_2, levels = c("No", "Yes")),
+    surg_recent_exp_2 = factor(recent_surgery_3m_2, levels = c("No", "Yes")),
+    ocp_6m_model_2 = factor(
+      case_when(
+        as.numeric(sex) == 1 ~ "No",
+        as.numeric(sex) == 2 & ocp_within_6m_index_2 == "Yes" ~ "Yes",
+        as.numeric(sex) == 2 & ocp_within_6m_index_2 == "No" ~ "No",
+        TRUE ~ NA_character_
+      ),
+      levels = c("No", "Yes")
+    ),
+    prior_vte_exp_2 = factor(vte_diag_prior_2, levels = c("No", "Yes")),
+    htn_exp_2 = factor(htn_6m_before_index_2, levels = c("No", "Yes")),
+    dm_exp_2 = factor(dm_6m_before_index_2, levels = c("No", "Yes")),
+    fh_vte_exp_2 = factor(fh_vte_2, levels = c("No", "Yes")),
+    fh_ascvd_exp_2 = factor(fh_ascvd_2, levels = c("No", "Yes"))
+  ) %>%
+  select(
+    match_id,
+    case_status_2,
+    lpa_exp_2,
+    smoke_exp_2,
+    surg_recent_exp_2,
+    ocp_6m_model_2,
+    prior_vte_exp_2,
+    htn_exp_2,
+    dm_exp_2,
+    fh_vte_exp_2,
+    fh_ascvd_exp_2
+  )
+
+apr_vars_lpa_40mg <- c(
+  "smoke_exp_2",
+  "surg_recent_exp_2",
+  "ocp_6m_model_2",
+  "prior_vte_exp_2"
+)
+
+screen_vars_lpa_40mg <- c(
+  "htn_exp_2",
+  "dm_exp_2",
+  "fh_vte_exp_2",
+  "fh_ascvd_exp_2"
+)
+
+```
+
+## Conditional logistic regression
+
+Every model conditions on the matched pair. The adjusted models include smoking history, recent surgery, oral contraceptive exposure and prior VTE. Other candidate covariates enter at a crude p-value below 0.20. Each fit uses complete pairs for the variables in that model.
+
+```{r estimate}
+fit_pair <- function(d, variables) {
+  keep <- c("match_id", "case_status_2", variables)
+  sample <- d %>%
+    filter(if_all(all_of(keep), ~ !is.na(.))) %>%
+    group_by(match_id) %>%
+    filter(n() == 2, sum(case_status_2) == 1) %>%
+    ungroup()
+  form <- reformulate(c(variables, "strata(match_id)"), response = "case_status_2")
+  model <- survival::clogit(form, data = sample)
+  est <- broom::tidy(model, conf.int = TRUE, exponentiate = TRUE)
+  stopifnot(startsWith(est$term[1], variables[1]))
+  est[1, c("estimate", "conf.low", "conf.high", "p.value")]
+}
+
+summarize_exposure <- function(d, exposure, fixed, candidates, label) {
+  p <- vapply(candidates, function(v) fit_pair(d, v)$p.value, numeric(1))
+  adjustment <- c(fixed, candidates[!is.na(p) & p < .20])
+  crude <- fit_pair(d, exposure)
+  adjusted <- fit_pair(d, c(exposure, adjustment))
+  fmt <- function(x) sprintf("%.3f (%.3f-%.3f)", x$estimate, x$conf.low, x$conf.high)
+  data.frame(Exposure = label, Crude = fmt(crude), Adjusted = fmt(adjusted),
+             stringsAsFactors = FALSE)
+}
+
+estimates <- bind_rows(
+  summarize_exposure(data_model_htn, "htn_exp_2",
+                     apr_vars_htn, screen_vars_htn,
+                     "Hypertension, 6+ months before index"),
+  summarize_exposure(data_model_dm, "dm_exp_2",
+                     apr_vars_dm, screen_vars_dm,
+                     "Diabetes, 6+ months before index"),
+  summarize_exposure(data_model_lpa, "lpa_exp_2",
+                     apr_vars_lpa, screen_vars_lpa,
+                     "Lp(a), 30 mg/dL threshold"),
+  summarize_exposure(data_model_htn_regardless_timing, "htn_exp_2",
+                     apr_vars_htn_regardless_timing, screen_vars_htn_regardless_timing,
+                     "Hypertension, any timing"),
+  summarize_exposure(data_model_dm_regardless_timing, "dm_exp_2",
+                     apr_vars_dm_regardless_timing, screen_vars_dm_regardless_timing,
+                     "Diabetes, any timing"),
+  summarize_exposure(data_model_lpa_40mg, "lpa_exp_2",
+                     apr_vars_lpa_40mg, screen_vars_lpa_40mg,
+                     "Lp(a), 40 mg/dL threshold")
+)
+stopifnot(nrow(estimates) == 6L, all(is.finite(as.numeric(sub(" .*", "", estimates$Adjusted)))))
+write.csv(estimates, "../results/matched-estimates.csv", row.names = FALSE)
+```
+
+## Matched odds ratios (95% confidence intervals)
+
+The first three rows use the primary definitions. The last three vary the diagnosis timing or lipoprotein(a) threshold. The reference is absence of the exposure or the lower lipoprotein(a) category.
+
+```{r aggregate_results, include=TRUE, echo=FALSE, results='asis'}
+knitr::kable(estimates, format = "pipe")
+```
+
+These are associations, not causal effects. Wide confidence intervals reflect substantial uncertainty. The underlying patient records are not distributed.
+

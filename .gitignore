@@ -1,0 +1,13 @@
+# Deny by default. Only reviewed publication files are tracked.
+*
+!/.gitignore
+!/README.md
+!/analysis/
+!/analysis/VTE_Analysis.Rmd
+!/analysis/VTE_Analysis.html
+!/results/
+!/results/matched-estimates.csv
+!/documentation/
+!/documentation/data_dictionary.md
+!/data/
+!/data/README.md

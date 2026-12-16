@@ -1,0 +1,141 @@
+<!DOCTYPE html>
+
+<html>
+
+<head>
+
+<meta charset="utf-8" />
+<meta name="generator" content="pandoc" />
+<meta http-equiv="X-UA-Compatible" content="IE=EDGE" />
+
+<meta name="viewport" content="width=device-width, initial-scale=1" />
+
+<meta name="author" content="Dr. Salma A. Elmi | Chrispin O. Oyieng" />
+
+
+<title>Cardiovascular risk factors and venous thromboembolism</title>
+
+<script>// Pandoc 2.9 adds attributes on both header and div. We remove the former (to
+// be compatible with the behavior of Pandoc < 2.8).
+document.addEventListener('DOMContentLoaded', function(e) {
+  var hs = document.querySelectorAll("div.section[class*='level'] > :first-child");
+  var i, h, a;
+  for (i = 0; i < hs.length; i++) {
+    h = hs[i];
+    if (!/^h[1-6]$/i.test(h.tagName)) continue;  // it should be a header h1-h6
+    a = h.attributes;
+    while (a.length > 0) h.removeAttribute(a[0].name);
+  }
+});
+</script>
+
+<style type="text/css">
+code{white-space: pre-wrap;}
+span.smallcaps{font-variant: small-caps;}
+span.underline{text-decoration: underline;}
+div.column{display: inline-block; vertical-align: top; width: 50%;}
+div.hanging-indent{margin-left: 1.5em; text-indent: -1.5em;}
+ul.task-list{list-style: none;}
+.display.math{display: block; text-align: center; margin: 0.5rem auto;}
+</style>
+
+
+
+
+
+
+
+
+
+
+
+</head>
+
+<body>
+
+
+
+
+<h1 class="title toc-ignore">Cardiovascular risk factors and venous
+thromboembolism</h1>
+<h4 class="author">Dr. Salma A. Elmi | Chrispin O. Oyieng</h4>
+
+
+
+<div id="matched-case-control-study-kenyatta-national-hospital" class="section level2">
+<h2>Matched case-control study | Kenyatta National Hospital</h2>
+<p>This analysis compares cases of venous thromboembolism (VTE) with
+matched controls. Only aggregate model estimates are displayed. See the
+repository for the full analysis code.</p>
+</div>
+<div id="conditional-logistic-regression" class="section level2">
+<h2>Conditional logistic regression</h2>
+<p>Every model conditions on the matched pair. The adjusted models
+include smoking history, recent surgery, oral contraceptive exposure and
+prior VTE. Other candidate covariates enter at a crude p-value below
+0.20. Each fit uses complete pairs for the variables in that model.</p>
+</div>
+<div id="matched-odds-ratios-95-confidence-intervals" class="section level2">
+<h2>Matched odds ratios (95% confidence intervals)</h2>
+<p>The first three rows use the primary definitions. The last three vary
+the diagnosis timing or lipoprotein(a) threshold. The reference is
+absence of the exposure or the lower lipoprotein(a) category.</p>
+<table style="width:100%;">
+<colgroup>
+<col width="48%" />
+<col width="25%" />
+<col width="25%" />
+</colgroup>
+<thead>
+<tr class="header">
+<th align="left">Exposure</th>
+<th align="left">Crude</th>
+<th align="left">Adjusted</th>
+</tr>
+</thead>
+<tbody>
+<tr class="odd">
+<td align="left">Hypertension, 6+ months before index</td>
+<td align="left">2.000 (0.751-5.329)</td>
+<td align="left">0.608 (0.130-2.853)</td>
+</tr>
+<tr class="even">
+<td align="left">Diabetes, 6+ months before index</td>
+<td align="left">1.500 (0.251-8.977)</td>
+<td align="left">0.489 (0.032-7.487)</td>
+</tr>
+<tr class="odd">
+<td align="left">Lp(a), 30 mg/dL threshold</td>
+<td align="left">0.933 (0.451-1.934)</td>
+<td align="left">0.708 (0.236-2.128)</td>
+</tr>
+<tr class="even">
+<td align="left">Hypertension, any timing</td>
+<td align="left">1.750 (0.734-4.172)</td>
+<td align="left">0.881 (0.247-3.145)</td>
+</tr>
+<tr class="odd">
+<td align="left">Diabetes, any timing</td>
+<td align="left">1.000 (0.290-3.454)</td>
+<td align="left">0.635 (0.057-7.062)</td>
+</tr>
+<tr class="even">
+<td align="left">Lp(a), 40 mg/dL threshold</td>
+<td align="left">0.750 (0.355-1.585)</td>
+<td align="left">0.677 (0.232-1.976)</td>
+</tr>
+</tbody>
+</table>
+<p>These are associations, not causal effects. Wide confidence intervals
+reflect substantial uncertainty. The underlying patient records are not
+distributed.</p>
+</div>
+
+
+
+<!-- code folding -->
+
+
+
+</body>
+</html>
