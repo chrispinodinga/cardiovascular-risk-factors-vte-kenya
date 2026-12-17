@@ -6,7 +6,7 @@ output: html_document
 
 ## Matched case-control study | Kenyatta National Hospital
 
-This analysis compares cases of venous thromboembolism (VTE) with matched controls. Only aggregate model estimates are displayed. See the repository for the full analysis code.
+The study examined hypertension, diabetes mellitus and lipoprotein(a) in relation to venous thromboembolism (VTE) at Kenyatta National Hospital.
 
 ```{r setup, include=FALSE}
 knitr::opts_chunk$set(include = FALSE, error = FALSE, cache = FALSE)
@@ -18,7 +18,7 @@ library(tidyr)
 library(purrr)
 library(forcats)
 input <- Sys.getenv("VTE_SAV")
-if (!file.exists(input)) stop("Set VTE_SAV to an authorized private SPSS file outside this repository.")
+if (!file.exists(input)) stop("SPSS input file not found (VTE_SAV).")
 data_raw_all <- haven::read_sav(input)
 ```
 
@@ -895,5 +895,5 @@ The first three rows use the primary definitions. The last three vary the diagno
 knitr::kable(estimates, format = "pipe")
 ```
 
-These are associations, not causal effects. Wide confidence intervals reflect substantial uncertainty. The underlying patient records are not distributed.
+All adjusted confidence intervals included 1. Their width indicates substantial uncertainty about the magnitude and direction of the associations.
 

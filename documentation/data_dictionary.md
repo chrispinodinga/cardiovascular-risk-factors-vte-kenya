@@ -1,12 +1,12 @@
 # Analysis variables
 
-Selected field definitions for the matched regression workflow. No individual values are included.
+Selected variables used in the matched case-control analysis.
 
 | Field | Interpretation |
 | --- | --- |
 | elig_decision, consent_obtained | Eligibility and consent; both must equal 1. |
 | proforma_complete | Completed form coded 2. |
-| match_id | Pairing key used for stratification; values are confidential. |
+| match_id | Matched pair identifier used for stratification. |
 | study_group | 1 = VTE case, 2 = matched control. |
 | vte_dx_date | Case diagnosis date used as the shared index date. |
 | htn_dx, dm_dx | Recorded hypertension and diabetes history. |
@@ -17,4 +17,4 @@ Selected field definitions for the matched regression workflow. No individual va
 | vte_diag_prior | Prior VTE. |
 | fh_vte, fh_ascvd | Family history of VTE and atherosclerotic cardiovascular disease. |
 
-The R Markdown file specifies the detailed derivations and factor coding. Reproduction requires the original SPSS value labels. Missing model inputs are not automatically interpreted as negative responses.
+Missing values were not treated as negative responses.

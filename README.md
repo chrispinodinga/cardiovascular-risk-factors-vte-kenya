@@ -2,19 +2,18 @@
 
 **Matched case-control study | Kenyatta National Hospital, Kenya**
 
-This repository presents the conditional logistic regression analysis of hypertension, diabetes mellitus and lipoprotein(a) in relation to venous thromboembolism (VTE). It contains analysis code and aggregate estimates only.
+This matched case-control study examined the associations of hypertension, diabetes mellitus and lipoprotein(a) with venous thromboembolism (VTE).
 
 | Study role | Contributor |
 | --- | --- |
 | Principal Investigator | Dr. Salma A. Elmi |
 | Data Manager and Statistician | Chrispin O. Oyieng |
 
-## Analysis
+## Statistical methods
 
-- Identify eligible, consented participants with completed study forms and retain matched sets with one case and one control.
-- Use the case's VTE diagnosis as the index date for both members of each pair.
-- Fit conditional logistic regression models stratified by matched pair. Retain smoking history, recent surgery, oral contraceptive exposure and prior VTE as a priori covariates. Screen the other candidate covariates at crude p < 0.20.
-- Compare the primary definitions with diagnoses regardless of timing and a higher lipoprotein(a) threshold. Each model includes only pairs complete for its own variables.
+Each matched pair consisted of one case and one control. The case’s VTE diagnosis date served as the index date for both participants.
+
+Conditional logistic regression models were stratified by matched pair and adjusted for smoking history, recent surgery, oral contraceptive exposure and prior VTE. Additional covariates were selected using a crude p-value threshold of 0.20. Each model included pairs with complete data for the variables in that model.
 
 ## Results
 
@@ -31,21 +30,13 @@ Matched odds ratios with 95% confidence intervals. The first three rows are prim
 
 All adjusted intervals include 1. The estimates are imprecise and do not establish either a protective effect or the absence of an association.
 
-## Repository guide
+## Analysis files
 
 - [R Markdown analysis](analysis/VTE_Analysis.Rmd)
-- [Standalone HTML report](analysis/VTE_Analysis.html) (download and open locally)
+- [Analysis report](analysis/VTE_Analysis.html)
 - [Aggregate model estimates](results/matched-estimates.csv)
 - [Variable definitions and coding](documentation/data_dictionary.md)
 
-## Reproducing the analysis
+## Data availability
 
-The confidential SPSS file is not distributed. Authorized researchers can run the following in R from the repository root with Pandoc installed. Set the environment variable `VTE_SAV` to the private file's absolute path outside the repository before starting R.
-
-```r
-install.packages(c("rmarkdown", "knitr", "dplyr", "stringr", "survival",
-                   "haven", "tidyr", "purrr", "forcats", "broom"))
-rmarkdown::render("analysis/VTE_Analysis.Rmd")
-```
-
-The public workflow is limited to the six matched exposure models. Individual records, source forms, record-level audits, free-text responses and original clinical reports are excluded.
+Patient-level data are not publicly available to protect participant confidentiality.
